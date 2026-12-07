@@ -13,8 +13,13 @@
 // M and D per axis: M = K / wn^2, D = 2 xi sqrt(K M), wn = 6 rad/s, xi = 1.
 //
 // Signal path: raw flange wrench -> 20 Hz low-pass -> moved to the tool tip
-// (no dead-zone). The measured TCP speed is low-passed at 12 Hz here AND again
-// inside AdmittanceController::step() (see REVIEW_NOTES.md).
+// (no dead-zone). The measured TCP speed goes to step() unfiltered (the
+// controller filters it at 12 Hz, as in every other program); the 12 Hz copy
+// computed here is only logged.
+// NOTE: the thesis data in Limit_testing_Coupled/ were recorded with the speed
+// filtered twice (here and in step()), and with the raw speed in the
+// Actual_V_Filt_* columns. Both were corrected after the thesis
+// (REVIEW_NOTES.md #7, #8), so new runs are not bit-identical to those data.
 //
 // Output: data/raw/Limit_testing_Coupled/<pos>_<test>_Kp<..>_Ko<..>.csv,
 // read by matlab/section_5_3_1_coupled_stiffness.m.
@@ -42,6 +47,8 @@
 #include "admittance_controller.h"
 #include "control_utils.h"
 #include "robot_config.h"
+#include "log_utils.h"
+#include "safety.h"
 
 using namespace ur_rtde;
 using namespace Eigen;
@@ -65,6 +72,7 @@ struct TelemetryData {
     std::vector<double> target_pos;        // start position [m] and 0 for rotations
     std::vector<double> raw_tcp_pose;      // absolute TCP pose [m, rad]
     std::vector<double> current_vel;       // measured TCP twist (unfiltered)
+    std::vector<double> current_vel_filtered;  // same, 12 Hz low-pass (logging only)
     std::vector<double> cmd_speed;         // admittance output (tip twist)
     std::vector<double> force_input;       // tip wrench fed to the controller
     std::vector<double> raw_force_input;   // raw flange wrench
@@ -112,6 +120,8 @@ int main() {
         std::cout << "Connecting to the UR3e..." << std::endl;
         RTDEControlInterface rtde_c(ROBOT_IP);
         RTDEReceiveInterface rtde_r(ROBOT_IP);
+        safety::MotionGuard motion_guard(rtde_c);   // SAFETY: speedStop on any exit
+        safety::confirm_workspace_clear();
         std::cout << "Connected!" << std::endl;
 
         // Start configurations [rad]
@@ -173,6 +183,7 @@ int main() {
 
             while (keep_running) {
                 auto t_start = rtde_c.initPeriod();
+                if (!safety::robot_ready(rtde_c, rtde_r)) { keep_running = false; break; }   // SAFETY
                 double t_elapsed = std::chrono::duration<double>(std::chrono::steady_clock::now() - system_start_time).count();
 
                 std::vector<double> current_tcp_pose = rtde_r.getActualTCPPose();
@@ -194,7 +205,9 @@ int main() {
                               << t_elapsed << "s / 7.5s" << std::flush;
                 }
 
-                std::vector<double> v_desired = admittance.step(F_corrected, current_vel_filtered, current_tcp_pose);
+                control_utils::saturate_wrench(F_corrected, robot_config::kMaxForce, robot_config::kMaxTorque);   // SAFETY
+
+                std::vector<double> v_desired = admittance.step(F_corrected, current_tcp_speed, current_tcp_pose);
 
                 // Tip -> flange; SAFETY: Cartesian saturation 0.25 m/s, 1 rad/s.
                 Vector6d v_des_eigen = control_utils::tcp_twist_to_flange(v_desired, r_base);
@@ -205,6 +218,7 @@ int main() {
                 control_utils::saturate_joints_if(qd_target_eigen, 3.0);
 
                 std::vector<double> qd_target(qd_target_eigen.data(), qd_target_eigen.data() + 6);
+                if (!safety::all_finite(qd_target)) { keep_running = false; break; }   // SAFETY
                 rtde_c.speedJ(qd_target, 40, dt);
 
                 std::vector<double> current_qd = rtde_r.getActualQd();
@@ -225,8 +239,8 @@ int main() {
                     target_pos_log[3 + i] = 0.0;
                 }
 
-                telemetry_data.push_back({
-                    t_elapsed, actual_pos_log, target_pos_log, current_tcp_pose, current_tcp_speed,
+                if (telemetry_data.size() < telemetry_data.capacity()) telemetry_data.push_back({
+                    t_elapsed, actual_pos_log, target_pos_log, current_tcp_pose, current_tcp_speed, current_vel_filtered,
                     v_desired, F_corrected, F_raw, current_qd, qd_target
                 });
 
@@ -251,7 +265,8 @@ int main() {
             std::string str_ko = ss_k_o.str(); std::replace(str_ko.begin(), str_ko.end(), '.', '_');
 
             std::string filename = params.pos_name + "_" + params.test_name + "_Kp" + str_kp + "_Ko" + str_ko + ".csv";
-            std::ofstream file((folder / filename).string());
+            std::filesystem::path path = log_utils::unique_csv_path(folder, filename.substr(0, filename.size() - 4));
+            std::ofstream file(path.string());
 
             file << "Time(s)";
             const std::vector<std::string> axes = {"X", "Y", "Z", "Rx", "Ry", "Rz"};
@@ -259,7 +274,7 @@ int main() {
             for (const auto& a : axes) file << ",Target_" << a;
             for (const auto& a : axes) file << ",Raw_TCP_" << a;
             for (const auto& a : axes) file << ",Actual_V" << a;
-            for (const auto& a : axes) file << ",Actual_V_Filt_" << a;   // NOTE: contains the UNFILTERED speed, see REVIEW_NOTES.md
+            for (const auto& a : axes) file << ",Actual_V_Filt_" << a;
             for (const auto& a : axes) file << ",Cmd_V" << a;
             for (const auto& a : axes) file << ",CorrectedForce_" << a;
             for (const auto& a : axes) file << ",RawForce_" << a;
@@ -272,7 +287,7 @@ int main() {
                 for (int i = 0; i < 6; ++i) file << "," << log.target_pos[i];
                 for (int i = 0; i < 6; ++i) file << "," << log.raw_tcp_pose[i];
                 for (int i = 0; i < 6; ++i) file << "," << log.current_vel[i];
-                for (int i = 0; i < 6; ++i) file << "," << log.current_vel[i];
+                for (int i = 0; i < 6; ++i) file << "," << log.current_vel_filtered[i];
                 for (int i = 0; i < 6; ++i) file << "," << log.cmd_speed[i];
                 for (int i = 0; i < 6; ++i) file << "," << log.force_input[i];
                 for (int i = 0; i < 6; ++i) file << "," << log.raw_force_input[i];
@@ -281,7 +296,7 @@ int main() {
                 file << "\n";
             }
             file.close();
-            std::cout << "[Saved] " << filename << std::endl;
+            std::cout << "[Saved] " << path.string() << std::endl;
 
             // Short pause before the next trial starts by itself.
             std::this_thread::sleep_for(std::chrono::milliseconds(200));

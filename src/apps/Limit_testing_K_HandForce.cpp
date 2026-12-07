@@ -44,6 +44,8 @@
 #include "admittance_controller.h"
 #include "control_utils.h"
 #include "robot_config.h"
+#include "log_utils.h"
+#include "safety.h"
 
 using namespace ur_rtde;
 using namespace Eigen;
@@ -85,6 +87,8 @@ int main() {
         std::cout << "Connecting to robot..." << std::endl;
         RTDEControlInterface rtde_c(ROBOT_IP);
         RTDEReceiveInterface rtde_r(ROBOT_IP);
+        safety::MotionGuard motion_guard(rtde_c);   // SAFETY: speedStop on any exit
+        safety::confirm_workspace_clear();
         std::cout << "Connected!" << std::endl;
 
         // Start configurations per tested axis [rad]. The wrist is oriented so
@@ -173,12 +177,11 @@ int main() {
             if (params.axis >= 0 && params.axis <= 2) {
                 M_p[params.axis] = M_test; K_p[params.axis] = params.K; D_p[params.axis] = D_test;
             } else if (params.axis >= 3 && params.axis <= 5) {
-                // Rotational trial: opens the tested axis AND the next one
-                // ("XY" variant used for the last runs).
-                // WARNING: for axis = 5 (Rz) index axis-2 = 3 is out of range of
-                // a Vector3d. See REVIEW_NOTES.md; not changed here on purpose.
+                // Rotational trial: only the tested axis is opened, as in the
+                // translational case and in Limit_testing_Wn_HandForce.
+                // (An earlier "XY" variant also opened index axis-2, which is out
+                // of range for Rz; fixed after the thesis, REVIEW_NOTES.md #6.)
                 M_o[params.axis - 3] = M_test; K_o[params.axis - 3] = params.K; D_o[params.axis - 3] = D_test;
-                M_o[params.axis - 2] = M_test; K_o[params.axis - 2] = params.K; D_o[params.axis - 2] = D_test;
             }
 
             AdmittanceController admittance(M_p, K_p, D_p, M_o, K_o, D_o, dt);
@@ -202,6 +205,7 @@ int main() {
             // 3. Trial (13 s)
             while (keep_running) {
                 auto t_start = rtde_c.initPeriod();
+                if (!safety::robot_ready(rtde_c, rtde_r)) { keep_running = false; break; }   // SAFETY
                 double t_elapsed = std::chrono::duration<double>(std::chrono::steady_clock::now() - system_start_time).count();
 
                 if (t_elapsed >= 2.0 && t_elapsed <= 7.0) {
@@ -244,6 +248,8 @@ int main() {
                     }
                 }
 
+                control_utils::saturate_wrench(F_corrected, robot_config::kMaxForce, robot_config::kMaxTorque);   // SAFETY
+
                 std::vector<double> v_desired = admittance.step(F_corrected, current_tcp_speed, current_tcp_pose);
 
                 // Tip -> flange; SAFETY: Cartesian saturation 0.25 m/s, 1 rad/s.
@@ -255,6 +261,7 @@ int main() {
                 control_utils::saturate_joints_if(qd_target_eigen, 3.0);
 
                 std::vector<double> qd_target(qd_target_eigen.data(), qd_target_eigen.data() + 6);
+                if (!safety::all_finite(qd_target)) { keep_running = false; break; }   // SAFETY
                 rtde_c.speedJ(qd_target, 40, dt);
 
                 std::vector<double> current_qd = rtde_r.getActualQd();
@@ -275,7 +282,7 @@ int main() {
                     target_pos_log = 0.0;
                 }
 
-                telemetry_data.push_back({
+                if (telemetry_data.size() < telemetry_data.capacity()) telemetry_data.push_back({
                     t_elapsed, actual_pos_log, target_pos_log,
                     current_tcp_speed[params.axis], current_vel_filtered[params.axis],
                     v_desired[params.axis], F_corrected[params.axis], F_raw[params.axis],
@@ -306,7 +313,8 @@ int main() {
                                    "_K" + k_str +
                                    "_Wn" + std::to_string((int)params.Wn) +
                                    "_Xi" + std::to_string((int)(params.Xi * 100)) + ".csv";
-            std::ofstream file((folder / filename).string());
+            std::filesystem::path path = log_utils::unique_csv_path(folder, filename.substr(0, filename.size() - 4));
+            std::ofstream file(path.string());
 
             file << "Time(s),Actual_" << axis_name
                  << ",Target_" << axis_name
@@ -326,7 +334,7 @@ int main() {
                 file << log.target_qd[5] << "\n";
             }
             file.close();
-            std::cout << "[Phase 4] Data saved to: " << filename << "\n" << std::endl;
+            std::cout << "[Phase 4] Data saved to: " << path.string() << "\n" << std::endl;
 
             if (test_idx < test_suite.size() - 1) {
                 std::cout << "\n------------------------------------------------------" << std::endl;

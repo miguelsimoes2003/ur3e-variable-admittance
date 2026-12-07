@@ -9,8 +9,10 @@
 #include "robot_modes.h"
 
 #include <algorithm>
+#include <stdexcept>
 
 #include "control_utils.h"
+#include "safety.h"
 #include "robot_config.h"
 
 namespace robot_modes {
@@ -53,6 +55,11 @@ void run_admittance_cycle(const Eigen::Vector3d& force_vec,
     control_utils::saturate_joints_if(qd_target_eigen, 3.0);   // [rad/s]
 
     std::vector<double> qd_target(qd_target_eigen.data(), qd_target_eigen.data() + 6);
+
+    // SAFETY: never send a NaN/Inf command. Throwing lets the caller's
+    // safety::MotionGuard stop the arm (this function cannot break the loop).
+    if (!safety::all_finite(qd_target)) throw std::runtime_error("non-finite joint velocity command");
+
     rtde_c.speedJ(qd_target, 40, dt);
 }
 

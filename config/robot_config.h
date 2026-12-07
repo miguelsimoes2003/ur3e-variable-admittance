@@ -31,11 +31,19 @@ constexpr double kControlFrequency = 500.0;            // [Hz]
 constexpr double kControlPeriod    = 1.0 / 500.0;      // [s]
 
 // Position of the tool tip (gripper fingertip) relative to the tool flange,
-// expressed in the TOOL frame [m]. Used to move the measured wrench from the
-// flange to the tip and to map the tip twist back to the flange (the DH
-// Jacobian in ur_kinematics ends at the flange, without the TCP offset).
-// Value measured for the gripper used in the thesis experiments.
+// expressed in the TOOL frame [m]. The UR3e F/T sensor is built into the
+// flange and, in this setup, getActualTCPForce() returns the wrench measured
+// AT THE FLANGE (despite its name). This offset is used to move that wrench to
+// the gripper tip and to map the tip twist back to the flange (the DH Jacobian
+// in ur_kinematics ends at the flange, without the TCP offset).
+// Value for the OnRobot RG2 gripper used in the thesis experiments.
 inline const Eigen::Vector3d kToolOffset(0.0, 0.0, 0.1885);   // [m]
+
+// SAFETY: bounds on the wrench fed to the admittance law in every program
+// (the values the thesis already used in main_adm_var and robot_modes).
+// Thesis interactions stayed well below them (pushes of 15-30 N, ~1 N*m).
+constexpr double kMaxForce  = 45.0;   // [N]   per axis
+constexpr double kMaxTorque = 4.0;    // [N*m] per axis
 
 // Root folder for experiment logs. CMake defines UR_ADM_DATA_DIR as
 // <repository>/data/raw, so logs always land inside the repository no matter

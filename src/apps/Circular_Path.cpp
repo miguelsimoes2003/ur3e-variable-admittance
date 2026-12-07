@@ -43,6 +43,8 @@
 #include "admittance_controller.h"
 #include "control_utils.h"
 #include "robot_config.h"
+#include "log_utils.h"
+#include "safety.h"
 
 using namespace ur_rtde;
 using namespace Eigen;
@@ -76,6 +78,8 @@ int main() {
         std::cout << "Connecting to robot..." << std::endl;
         RTDEControlInterface rtde_c(ROBOT_IP);
         RTDEReceiveInterface rtde_r(ROBOT_IP);
+        safety::MotionGuard motion_guard(rtde_c);   // SAFETY: speedStop on any exit
+        safety::confirm_workspace_clear();
         std::cout << "Connected!" << std::endl;
 
         std::vector<double> Pos = {
@@ -107,7 +111,7 @@ int main() {
         AdmittanceController admittance(M_p, K_p, D_p, M_o, K_o, D_o, dt);
 
         std::vector<TelemetryData> telemetry_data;
-        telemetry_data.reserve(50000);
+        telemetry_data.reserve(150000);   // 5 min at 500 Hz (force pauses can lengthen the run)
 
         // ---------------- Circular-arc path ----------------
         std::vector<double> pose_1 = rtde_r.getActualTCPPose();   // path start
@@ -151,6 +155,7 @@ int main() {
 
         while (keep_running) {
             auto t_start = rtde_c.initPeriod();
+            if (!safety::robot_ready(rtde_c, rtde_r)) { keep_running = false; break; }   // SAFETY
             loop_counter++;
             double t_abs = std::chrono::duration<double>(std::chrono::steady_clock::now() - system_start_time).count();
 
@@ -259,6 +264,7 @@ int main() {
             }
 
             // 3. Admittance -> flange twist; SAFETY: Cartesian saturation 0.5 m/s, 1 rad/s
+            control_utils::saturate_wrench(F_corrected, robot_config::kMaxForce, robot_config::kMaxTorque);   // SAFETY
             std::vector<double> v_tcp_desired = admittance.step(F_corrected, current_tcp_speed, current_tcp_pose);
             Vector6d v_des_eigen = control_utils::tcp_twist_to_flange(v_tcp_desired, r_base);
             control_utils::saturate_twist(v_des_eigen, 0.5, 1.0);
@@ -268,6 +274,7 @@ int main() {
             control_utils::saturate_joints_minmax(qd_target_eigen, 1.5);
 
             std::vector<double> qd_target(qd_target_eigen.data(), qd_target_eigen.data() + 6);
+            if (!safety::all_finite(qd_target)) { keep_running = false; break; }   // SAFETY
             rtde_c.speedJ(qd_target, 5.0, dt);
 
             // 4. End condition: path done, TCP within 15 mm of the equilibrium
@@ -284,7 +291,7 @@ int main() {
                 }
             }
 
-            telemetry_data.push_back({t_abs, current_q, current_qd, pose_target, current_tcp_pose, F_corrected,
+            if (telemetry_data.size() < telemetry_data.capacity()) telemetry_data.push_back({t_abs, current_q, current_qd, pose_target, current_tcp_pose, F_corrected,
                                       current_tcp_speed, static_cast<int>(phase), paused_by_force ? 1 : 0, error_to_target});
             rtde_c.waitPeriod(t_start);
         }
@@ -297,7 +304,7 @@ int main() {
         std::filesystem::path folder = std::filesystem::path(robot_config::kDataDir) / "Path_test";
         std::filesystem::create_directories(folder);
         const std::string RUN_TAG = "";   // "", "_1", "_2", ... (avoids overwriting previous runs)
-        std::filesystem::path path = folder / ("UR_Trajectory_RoundTrip_Convergence_Log" + RUN_TAG + ".csv");
+        std::filesystem::path path = log_utils::unique_csv_path(folder, "UR_Trajectory_RoundTrip_Convergence_Log" + RUN_TAG);
         std::ofstream file(path.string());
 
         file << "Time(s),Q0,Q1,Q2,Q3,Q4,Q5,Qd0,Qd1,Qd2,Qd3,Qd4,Qd5,"

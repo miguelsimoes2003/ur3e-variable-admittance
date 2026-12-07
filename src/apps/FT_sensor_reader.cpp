@@ -22,6 +22,7 @@
 #include <ur_rtde/rtde_control_interface.h>
 #include <ur_rtde/rtde_receive_interface.h>
 
+#include "log_utils.h"
 #include "robot_config.h"
 
 using namespace ur_rtde;
@@ -46,7 +47,7 @@ int main() {
 
         // Keep the data in RAM during the loop; writing files inside a 500 Hz loop breaks the timing.
         std::vector<SensorLog> samples;
-        samples.reserve(10000);   // 20 s * 500 Hz
+        samples.reserve(11000);   // 20 s * 500 Hz + margin
 
         std::vector<double> F_filtered_prev = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
 
@@ -75,7 +76,7 @@ int main() {
 
         std::filesystem::path folder = std::filesystem::path(robot_config::kDataDir) / "FT_noise";
         std::filesystem::create_directories(folder);
-        std::filesystem::path path = folder / "Ruido_Sensor_FT.csv";
+        std::filesystem::path path = log_utils::unique_csv_path(folder, "Ruido_Sensor_FT");
         std::ofstream file(path.string());
         file << "Tempo,Raw_Fx,Raw_Fy,Raw_Fz,Raw_Tx,Raw_Ty,Raw_Tz,Filt_Fx,Filt_Fy,Filt_Fz,Filt_Tx,Filt_Ty,Filt_Tz\n";
         for (const auto& s : samples) {

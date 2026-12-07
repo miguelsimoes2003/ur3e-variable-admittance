@@ -49,6 +49,8 @@
 #include "admittance_controller.h"
 #include "control_utils.h"
 #include "robot_config.h"
+#include "log_utils.h"
+#include "safety.h"
 
 using namespace ur_rtde;
 using namespace Eigen;
@@ -165,6 +167,8 @@ int main() {
         std::cout << "Connecting to robot at " << ROBOT_IP << "..." << std::endl;
         RTDEControlInterface rtde_c(ROBOT_IP);
         RTDEReceiveInterface rtde_r(ROBOT_IP);
+        safety::MotionGuard motion_guard(rtde_c);   // SAFETY: speedStop on any exit
+        safety::confirm_workspace_clear();
         std::cout << "Connected!" << std::endl;
 
         // ---------------- Nominal parameters (M = K/wn^2, D = 2 xi sqrt(K M)) ----------------
@@ -240,6 +244,7 @@ int main() {
 
         while (keep_running) {
             auto t_start = rtde_c.initPeriod();
+            if (!safety::robot_ready(rtde_c, rtde_r)) { keep_running = false; break; }   // SAFETY
             loop_counter++;
 
             // 1. Readings
@@ -293,6 +298,7 @@ int main() {
             control_utils::saturate_joints_minmax(qd_target_eigen, 1.5);
 
             std::vector<double> qd_target(qd_target_eigen.data(), qd_target_eigen.data() + 6);
+            if (!safety::all_finite(qd_target)) { keep_running = false; break; }   // SAFETY
             rtde_c.speedJ(qd_target, 4.0, dt);
 
             // 8. Telemetry
@@ -301,7 +307,7 @@ int main() {
             Vector3d kp = admittance.get_K_p(), ko = admittance.get_K_o();
             Vector3d dp = admittance.get_D_p(), d_o = admittance.get_D_o();
 
-            telemetry_data.push_back(TelemetryData{
+            if (telemetry_data.size() < telemetry_data.capacity()) telemetry_data.push_back(TelemetryData{
                 elapsed_time, F_raw, F_TCP_filtered, F_active, admittance.get_F_dot_filtered(),
                 pose_initial, current_tcp_pose, current_tcp_speed, current_qd,
                 {mp.x(), mp.y(), mp.z(), mo.x(), mo.y(), mo.z()},

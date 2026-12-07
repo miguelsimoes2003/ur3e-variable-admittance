@@ -39,6 +39,8 @@
 #include "admittance_controller.h"
 #include "control_utils.h"
 #include "robot_config.h"
+#include "log_utils.h"
+#include "safety.h"
 
 using namespace ur_rtde;
 using namespace Eigen;
@@ -74,6 +76,8 @@ int main() {
         std::cout << "Connecting to robot..." << std::endl;
         RTDEControlInterface rtde_c(ROBOT_IP);
         RTDEReceiveInterface rtde_r(ROBOT_IP);
+        safety::MotionGuard motion_guard(rtde_c);   // SAFETY: speedStop on any exit
+        safety::confirm_workspace_clear();
         std::cout << "Connected!" << std::endl;
 
         std::vector<double> NormalInercia_q = {
@@ -153,6 +157,7 @@ int main() {
             // 3. Trial (15 s)
             while (keep_running) {
                 auto t_start = rtde_c.initPeriod();
+                if (!safety::robot_ready(rtde_c, rtde_r)) { keep_running = false; break; }   // SAFETY
                 double t_elapsed = std::chrono::duration<double>(std::chrono::steady_clock::now() - system_start_time).count();
 
                 if (t_elapsed >= 2.0 && t_elapsed <= 6.0) {
@@ -180,6 +185,8 @@ int main() {
                 Vector3d r_base = control_utils::tool_offset_in_base(current_tcp_pose, robot_config::kToolOffset);
                 std::vector<double> F_corrected = control_utils::wrench_at_tcp(F_filtered, r_base);
 
+                control_utils::saturate_wrench(F_corrected, robot_config::kMaxForce, robot_config::kMaxTorque);   // SAFETY
+
                 std::vector<double> v_desired = admittance.step(F_corrected, current_tcp_speed, current_tcp_pose);
 
                 // Tip -> flange; SAFETY: Cartesian saturation 0.25 m/s, 1 rad/s.
@@ -191,9 +198,10 @@ int main() {
                 control_utils::saturate_joints_if(qd_target_eigen, 3.0);
 
                 std::vector<double> qd_target(qd_target_eigen.data(), qd_target_eigen.data() + 6);
+                if (!safety::all_finite(qd_target)) { keep_running = false; break; }   // SAFETY
                 rtde_c.speedJ(qd_target, 40, dt);
 
-                telemetry_data.push_back({
+                if (telemetry_data.size() < telemetry_data.capacity()) telemetry_data.push_back({
                     t_elapsed,
                     current_tcp_pose[params.axis],
                     initial_pose[params.axis],
@@ -219,7 +227,8 @@ int main() {
                                    "_K" + std::to_string((int)params.K) +
                                    "_Wn" + std::to_string((int)params.Wn) +
                                    "_Xi" + std::to_string((int)(params.Xi * 100)) + ".csv";
-            std::ofstream file((folder / filename).string());
+            std::filesystem::path path = log_utils::unique_csv_path(folder, filename.substr(0, filename.size() - 4));
+            std::ofstream file(path.string());
             file << "Time (s),Actual_" << axis_name << ",Target_" << axis_name << ",Actual_V" << axis_name
                  << ",Force_" << axis_name << "\n";
             for (const auto& log : telemetry_data) {
@@ -227,7 +236,7 @@ int main() {
                      << log.current_vel << "," << log.force_input << "\n";
             }
             file.close();
-            std::cout << "[Phase 4] Data saved to: " << filename << "\n" << std::endl;
+            std::cout << "[Phase 4] Data saved to: " << path.string() << "\n" << std::endl;
 
             // Manual pause between trials (operator notes), except after the last one.
             if (test_idx < test_suite.size() - 1) {

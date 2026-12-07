@@ -44,15 +44,15 @@ operator pushes it.
 | Item | Details |
 |---|---|
 | Robot | Universal Robots **UR3e**, mounted on an aluminium rail (Human Robotics lab, IST) |
-| Force/torque sensing | UR3e **built-in tool-flange F/T sensor**, read through RTDE (`getActualTCPForce`, tared with `zeroFtSensor`) |
-| Tool | Gripper on the flange; tip 0.1885 m from the flange along tool z (`config/robot_config.h`); gripper payload 0.84 kg (OnRobot URCap) |
+| Force/torque sensing | UR3e **F/T sensor built into the tool flange**, read through RTDE (`getActualTCPForce`, tared with `zeroFtSensor`). Despite the function name, in this setup the wrench is measured **at the flange**; the code moves it to the gripper tip (see [The controller in a nutshell](#the-controller-in-a-nutshell)) |
+| Tool | **OnRobot RG2** gripper; fingertip 0.1885 m from the flange along tool z (`config/robot_config.h`); payload 0.84 kg set by the OnRobot URCap |
 | PC | Windows 10/11 x64, wired Ethernet to the robot controller |
 
 **Software**
 
 | Tool | Version used | Notes |
 |---|---|---|
-| ur_rtde (SDU Robotics) | built from source *(version: fill in)* | provides `ur_rtde::rtde` |
+| ur_rtde (SDU Robotics) | latest release available in June 2026, built from source | provides `ur_rtde::rtde` |
 | Eigen | 3.4 | header-only; `Eigen::Vector<double, 6>` needs ≥ 3.4 |
 | Boost | 1.84.0 (MSVC 14.3 binaries) | needed by the ur_rtde headers |
 | Compiler | MSVC 19.50 (Visual Studio 2026, x64) | any C++17 compiler should work |
@@ -72,7 +72,9 @@ operator pushes it.
 ├── include/                headers of the shared library
 │   ├── admittance_controller.h   admittance law (fixed / variable damping)
 │   ├── control_utils.h           filters, frames, saturation, DLS
+│   ├── log_utils.h               CSV file naming (never overwrite)
 │   ├── robot_modes.h             one-cycle actions used by the demo
+│   ├── safety.h                  motion guard, robot-state and NaN checks, start confirmation
 │   └── ur_kinematics.h           UR3e DH model and Jacobian
 ├── src/
 │   ├── common/             implementation of the shared library
@@ -84,7 +86,8 @@ operator pushes it.
 │   ├── sample/             two small example logs (in the repository)
 │   └── raw/                full experiment logs (NOT in the repository, git-ignored)
 ├── docs/                   original test plan (notes)
-└── REVIEW_NOTES.md         open questions and suspected bugs, read before changing the code
+├── LICENSE                 MIT
+└── REVIEW_NOTES.md         issues found in the cleanup: what was fixed and what is still open
 ```
 
 ---
@@ -132,10 +135,12 @@ files or on the `PATH`.
    mode, or run URSim.
 2. Check the IP in `config/robot_config.h` (`kRobotIp`) and rebuild if you
    changed it.
-3. Check the **TCP and payload** on the teach pendant. The code assumes the
-   configuration used in the thesis (see `REVIEW_NOTES.md` #11).
-4. Run from any folder, e.g. `build\Release\main_adm.exe`. Logs are written to
-   `data/raw/<experiment>/`.
+3. Check the **payload** on the teach pendant (RG2: 0.84 kg, set by the
+   OnRobot URCap). The wrench is read at the flange and moved to the tip in
+   code with `kToolOffset`; if you change the tool, update that offset.
+4. Run from any folder, e.g. `build\Release\main_adm.exe`. Programs that move
+   to a start configuration ask you to press ENTER first. Logs are written to
+   `data/raw/<experiment>/`; an existing file is never overwritten (`_dup1`, …).
 5. **Ctrl+C** ends the loop cleanly (`speedStop`, `stopScript`, then the CSV is
    written).
 
@@ -175,7 +180,7 @@ were recorded.
 One 500 Hz cycle (`initPeriod` … `waitPeriod`):
 
 ```
-getActualTCPForce ─► wrench moved to the tool tip ─► low-pass 20 Hz ─► dead-zone
+getActualTCPForce (flange) ─► wrench moved to the tool tip ─► low-pass 20 Hz ─► dead-zone ─► clamp ±45 N/±4 N·m
                                                                          │
 getActualTCPPose/Speed ───────────────────────────────────────┐          ▼
                                                               ├─► AdmittanceController::step / step_variable
@@ -229,6 +234,7 @@ up to 0.1, which bounds the joint velocities near singularities.
 | Force filter cut-off | 20 Hz | each program (`lowpass_alpha(20.0, dt)`) |
 | Velocity filter cut-off | 12 Hz | `AdmittanceController` (`set_velocity_filter_fc`) |
 | Dead-zone | 2.5 N / 0.2 N·m (per axis) or 3.5 N / 0.25 N·m (norm, `main_adm_var`) | each program |
+| Wrench clamp before the controller | ±45 N / ±4 N·m | `config/robot_config.h` → `kMaxForce`, `kMaxTorque` |
 | DLS w_threshold, λ_max | 0.02, 0.1 | each program (`dls_joint_velocities(..., 0.02, 0.1)`) |
 | Twist / joint saturation, speedJ acceleration | see `REVIEW_NOTES.md` #4 | each program |
 
@@ -236,10 +242,10 @@ up to 0.1, which bounds the joint velocities near singularities.
 
 ## Data and MATLAB figures
 
-- **Full logs** (about 1.6 GB) stay **outside the repository**. The folder
-  `data/raw/` is git-ignored. The scripts expect them in `data/raw/<folder>/`
-  with the folder names listed above. *(Where to obtain them: to be decided,
-  e.g. Zenodo or the lab drive.)*
+- **Full logs** (about 1.6 GB) are **not public**: they are kept by the
+  author. Ask him if you need them. The folder `data/raw/` is git-ignored; the
+  scripts expect the logs in `data/raw/<folder>/` with the folder names listed
+  above, and new runs of the programs write there too.
 - **`data/sample/`** has two small logs to try the scripts and see the CSV
   format:
   - `VarAdm_T1_VAR_r1.csv`: Section 5.5, trial T1, variable damping;
@@ -266,8 +272,14 @@ up to 0.1, which bounds the joint velocities near singularities.
   after connecting. Make sure the workspace is clear before starting.
 - `zeroFtSensor()` is called at the start of each trial. **Do not touch the
   tool** while the sensor is being tared.
-- Read `REVIEW_NOTES.md`, especially items 1–5: exception handling, protective
-  stop handling, NaN handling, and limits that differ between programs.
+- Built-in software safeguards (`include/safety.h`, added after the thesis):
+  the arm is stopped on any exit path including exceptions, the loop stops on a
+  protective/emergency stop or lost RTDE connection, a non-finite command is
+  never sent, and the wrench fed to the controller is clamped. They do **not**
+  replace the pendant safety configuration or the emergency stop.
+- The saturation limits and `speedJ` accelerations still differ between
+  programs (they are part of each experiment, `REVIEW_NOTES.md` #4); the ur_rtde
+  watchdog is not enabled yet (#2).
 
 ---
 
@@ -280,10 +292,11 @@ up to 0.1, which bounds the joint velocities near singularities.
 - **External F/T sensor at the base not integrated:** all experiments use the
   UR3e built-in flange sensor. A base-mounted F/T sensor was planned but not
   connected.
-- Only the 12 Hz first-order filter handles the mounting resonance (see
-  `REVIEW_NOTES.md` #12).
-- No handling of protective stops / connection loss inside the loop
-  (`REVIEW_NOTES.md` #2).
+- **Mounting resonance at ~12 Hz:** the measured speed is filtered with a
+  first-order 12 Hz low-pass. A stiffer mounting would remove the 12 Hz peak,
+  and the filter could then be raised to a higher order (or the cut-off moved).
+- ur_rtde watchdog not enabled (`REVIEW_NOTES.md` #2); variable damping is
+  undefined for axes with K = 0 (#13).
 - The DLS damping and the variable-damping parameters were tuned on one robot
   pose set; other workspaces may need retuning.
 
@@ -304,4 +317,4 @@ up to 0.1, which bounds the joint velocities near singularities.
 - **Libraries:** [ur_rtde](https://gitlab.com/sdurobotics/ur_rtde) (SDU
   Robotics), [Eigen](https://eigen.tuxfamily.org), [Boost](https://www.boost.org).
 
-**License:** to be chosen (see the cleanup report).
+**License:** [MIT](LICENSE).

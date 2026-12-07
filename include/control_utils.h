@@ -129,6 +129,13 @@ Eigen::Vector3d orientation_error(const Eigen::Vector3d& o_current, const Eigen:
 /// Implemented with std::max(-L, std::min(L, x)), as in the original code.
 void saturate_twist(Vector6d& twist, double max_lin, double max_ang);
 
+/// SAFETY: wrench saturation before the admittance law, component-wise:
+///   F_i <- clamp(F_i, -max_force, max_force)   for i = 0..2  [N]
+///   T_i <- clamp(T_i, -max_torque, max_torque) for i = 3..5  [N*m]
+/// Bounds the virtual acceleration if the sensor sees a collision or a spike.
+/// Same form as the clamp already used by robot_modes and main_adm_var.
+void saturate_wrench(std::vector<double>& wrench, double max_force, double max_torque);
+
 /// SAFETY: joint-velocity saturation, clamp(qd_i, -limit, limit) [rad/s],
 /// implemented with std::max(-L, std::min(L, x)).
 /// NOTE: with this form a NaN input becomes +limit (see REVIEW_NOTES.md).

@@ -104,6 +104,11 @@ void saturate_twist(Vector6d& twist, double max_lin, double max_ang) {
     for (int i = 3; i < 6; ++i) twist[i] = std::max(-max_ang, std::min(max_ang, twist[i]));
 }
 
+void saturate_wrench(std::vector<double>& wrench, double max_force, double max_torque) {
+    for (int i = 0; i < 3; ++i) wrench[i] = std::max(-max_force, std::min(max_force, wrench[i]));
+    for (int i = 3; i < 6; ++i) wrench[i] = std::max(-max_torque, std::min(max_torque, wrench[i]));
+}
+
 void saturate_joints_minmax(Vector6d& qd, double limit) {
     for (int i = 0; i < 6; ++i) qd[i] = std::max(-limit, std::min(limit, qd[i]));
 }

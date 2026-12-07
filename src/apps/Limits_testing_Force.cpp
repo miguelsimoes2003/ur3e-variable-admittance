@@ -38,6 +38,8 @@
 #include "admittance_controller.h"
 #include "control_utils.h"
 #include "robot_config.h"
+#include "log_utils.h"
+#include "safety.h"
 
 using namespace ur_rtde;
 using namespace Eigen;
@@ -81,6 +83,8 @@ int main() {
         std::cout << "Connecting to robot..." << std::endl;
         RTDEControlInterface rtde_c(ROBOT_IP);
         RTDEReceiveInterface rtde_r(ROBOT_IP);
+        safety::MotionGuard motion_guard(rtde_c);   // SAFETY: speedStop on any exit
+        safety::confirm_workspace_clear();
         std::cout << "Connected!" << std::endl;
 
         std::vector<double> NormalInercia_q = {
@@ -123,7 +127,7 @@ int main() {
         rtde_c.zeroFtSensor();
 
         std::vector<TelemetryData> telemetry_data;
-        telemetry_data.reserve(10000);
+        telemetry_data.reserve(static_cast<size_t>(TRIAL_DURATION / dt) + 1000);
 
         // Cut-offs chosen from the FFT of the sensor/speed signals (Section 5.1).
         std::vector<double> F_filtered_prev = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
@@ -137,6 +141,7 @@ int main() {
 
         while (keep_running) {
             auto t_start = rtde_c.initPeriod();
+            if (!safety::robot_ready(rtde_c, rtde_r)) { keep_running = false; break; }   // SAFETY
             double t_elapsed = std::chrono::duration<double>(std::chrono::steady_clock::now() - system_start_time).count();
 
             if (t_elapsed >= 2.0 && t_elapsed <= 15.0) {
@@ -178,6 +183,8 @@ int main() {
                 }
             }
 
+            control_utils::saturate_wrench(F_corrected, robot_config::kMaxForce, robot_config::kMaxTorque);   // SAFETY
+
             std::vector<double> v_desired = admittance.step(F_corrected, current_tcp_speed, current_tcp_pose);
 
             // Tip -> flange; SAFETY: Cartesian saturation 0.25 m/s, 1 rad/s.
@@ -189,6 +196,7 @@ int main() {
             control_utils::saturate_joints_if(qd_target_eigen, 3.0);
 
             std::vector<double> qd_target(qd_target_eigen.data(), qd_target_eigen.data() + 6);
+            if (!safety::all_finite(qd_target)) { keep_running = false; break; }   // SAFETY
             rtde_c.speedJ(qd_target, 5, dt);
 
             std::vector<double> current_qd = rtde_r.getActualQd();
@@ -208,7 +216,7 @@ int main() {
                 target_pos_log[3 + i] = 0.0;
             }
 
-            telemetry_data.push_back({
+            if (telemetry_data.size() < telemetry_data.capacity()) telemetry_data.push_back({
                 t_elapsed, actual_pos_log, target_pos_log, current_tcp_speed, current_vel_filtered,
                 v_desired, F_corrected, F_raw, current_qd, qd_target
             });
@@ -226,7 +234,7 @@ int main() {
         // ---------------- CSV ----------------
         std::filesystem::path folder = std::filesystem::path(robot_config::kDataDir) / "Limit_testing_Coupled_Recovery";
         std::filesystem::create_directories(folder);
-        std::filesystem::path path = folder / (ROBOT_POSITION + "_" + TEST_NAME + ".csv");
+        std::filesystem::path path = log_utils::unique_csv_path(folder, ROBOT_POSITION + "_" + TEST_NAME);
         std::ofstream file(path.string());
 
         file << "Time(s)";

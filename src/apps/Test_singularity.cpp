@@ -39,6 +39,8 @@
 #include "admittance_controller.h"
 #include "control_utils.h"
 #include "robot_config.h"
+#include "log_utils.h"
+#include "safety.h"
 
 using namespace ur_rtde;
 using namespace Eigen;
@@ -87,6 +89,8 @@ int main() {
         std::cout << "Connecting to robot..." << std::endl;
         RTDEControlInterface rtde_c(ROBOT_IP);
         RTDEReceiveInterface rtde_r(ROBOT_IP);
+        safety::MotionGuard motion_guard(rtde_c);   // SAFETY: speedStop on any exit
+        safety::confirm_workspace_clear();
         std::cout << "Connected!" << std::endl;
 
         // Base joint rotated to 224.91 deg so that there is room to stretch the arm.
@@ -121,7 +125,7 @@ int main() {
         rtde_c.zeroFtSensor();
 
         std::vector<TelemetryData> telemetry_data;
-        telemetry_data.reserve(10000);
+        telemetry_data.reserve(static_cast<size_t>(20.0 / dt) + 1000);   // 20 s trial
 
         std::vector<double> F_filtered_prev = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
         std::vector<double> V_filtered_prev = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
@@ -133,6 +137,7 @@ int main() {
 
         while (keep_running) {
             auto t_start = rtde_c.initPeriod();
+            if (!safety::robot_ready(rtde_c, rtde_r)) { keep_running = false; break; }   // SAFETY
             double t_elapsed = std::chrono::duration<double>(std::chrono::steady_clock::now() - system_start_time).count();
 
             if (t_elapsed >= 2.0 && t_elapsed <= 15.0) {
@@ -162,6 +167,8 @@ int main() {
             Vector3d r_base = control_utils::tool_offset_in_base(current_tcp_pose, robot_config::kToolOffset);
             std::vector<double> F_corrected = control_utils::wrench_at_tcp(F_filtered, r_base);
 
+            control_utils::saturate_wrench(F_corrected, robot_config::kMaxForce, robot_config::kMaxTorque);   // SAFETY
+
             std::vector<double> v_desired = admittance.step(F_corrected, current_tcp_speed, current_tcp_pose);
 
             // Tip -> flange; SAFETY: Cartesian saturation 0.25 m/s, 1 rad/s.
@@ -177,6 +184,7 @@ int main() {
             control_utils::saturate_joints_if(qd_target_eigen, 3.0);
 
             std::vector<double> qd_target(qd_target_eigen.data(), qd_target_eigen.data() + 6);
+            if (!safety::all_finite(qd_target)) { keep_running = false; break; }   // SAFETY
             rtde_c.speedJ(qd_target, 40, dt);
 
             // Logged displacement (position, and rotation vector from the start orientation).
@@ -194,7 +202,7 @@ int main() {
                 target_pos_log[3 + i] = 0.0;
             }
 
-            telemetry_data.push_back({
+            if (telemetry_data.size() < telemetry_data.capacity()) telemetry_data.push_back({
                 t_elapsed, actual_pos_log, target_pos_log, current_tcp_speed, current_vel_filtered,
                 v_desired, F_corrected, F_raw, current_qd, qd_target, manipulability, lambd
             });
@@ -208,11 +216,12 @@ int main() {
         }
 
         rtde_c.speedStop();
+        rtde_c.stopScript();
 
         // ---------------- CSV ----------------
         std::filesystem::path folder = std::filesystem::path(robot_config::kDataDir) / "Singularity_Tests";
         std::filesystem::create_directories(folder);
-        std::filesystem::path path = folder / (ROBOT_POSITION + "_" + TEST_NAME + ".csv");
+        std::filesystem::path path = log_utils::unique_csv_path(folder, ROBOT_POSITION + "_" + TEST_NAME);
         std::ofstream file(path.string());
 
         file << "Time(s)";

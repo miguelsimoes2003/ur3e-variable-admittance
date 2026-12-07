@@ -42,6 +42,8 @@
 
 #include "control_utils.h"
 #include "robot_config.h"
+#include "log_utils.h"
+#include "safety.h"
 #include "ur_kinematics.h"
 
 #include <ur_rtde/rtde_control_interface.h>
@@ -145,6 +147,8 @@ int main() {
         std::cout << "\nConnecting to UR3e at " << ROBOT_IP << "..." << std::endl;
         RTDEControlInterface rtde_c(ROBOT_IP);
         RTDEReceiveInterface rtde_r(ROBOT_IP);
+        safety::MotionGuard motion_guard(rtde_c);   // SAFETY: speedStop on any exit
+        safety::confirm_workspace_clear(true);
         std::cout << "Connected successfully!\n" << std::endl;
 
         // Baseline safe test configuration
@@ -209,6 +213,7 @@ int main() {
 
         while (keep_running) {
             auto t_start = rtde_c.initPeriod();
+            if (!safety::robot_ready(rtde_c, rtde_r)) { keep_running = false; break; }   // SAFETY
 
             auto current_time = std::chrono::steady_clock::now();
             double t_elapsed = std::chrono::duration<double>(current_time - system_start_time).count();
@@ -284,6 +289,7 @@ int main() {
                 control_utils::saturate_joints_minmax(qd_eigen, 1.0);
 
                 std::vector<double> qd_target(qd_eigen.data(), qd_eigen.data() + 6);
+                if (!safety::all_finite(qd_target)) { keep_running = false; break; }   // SAFETY
                 rtde_c.speedJ(qd_target, 4.0, dt);
             } else {
                 // Mode 1: Static zero-velocity command.
@@ -296,7 +302,7 @@ int main() {
             // -------------------------------------------------------------
             // Log Telemetry Sample
             // -------------------------------------------------------------
-            telemetry_data.push_back({
+            if (telemetry_data.size() < telemetry_data.capacity()) telemetry_data.push_back({
                 t_elapsed,
                 F_TCP,
                 F_filt,

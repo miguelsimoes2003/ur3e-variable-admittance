@@ -48,6 +48,8 @@
 
 #include "control_utils.h"
 #include "robot_config.h"
+#include "log_utils.h"
+#include "safety.h"
 
 using namespace ur_rtde;
 using namespace Eigen;
@@ -129,6 +131,7 @@ int main() {
     try {
         RTDEControlInterface rtde_c(ROBOT_IP);
         RTDEReceiveInterface rtde_r(ROBOT_IP);
+        safety::MotionGuard motion_guard(rtde_c);   // SAFETY: speedStop on any exit
 
         const std::vector<double> Home_q = {
             156.78 * M_PI / 180.0, -91.42 * M_PI / 180.0,  91.51 * M_PI / 180.0,
@@ -199,6 +202,7 @@ int main() {
             double next_print = 1.0;
             while (keep_running) {
                 auto t_start = rtde_c.initPeriod();
+                if (!safety::robot_ready(rtde_c, rtde_r)) { keep_running = false; break; }   // SAFETY
                 auto now = std::chrono::steady_clock::now();
                 double tp = std::chrono::duration<double>(now - phase_start).count();
                 if (tp >= duration) break;

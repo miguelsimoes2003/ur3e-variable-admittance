@@ -36,6 +36,8 @@
 #include "admittance_controller.h"
 #include "control_utils.h"
 #include "robot_config.h"
+#include "log_utils.h"
+#include "safety.h"
 #include "robot_modes.h"
 
 using namespace ur_rtde;
@@ -63,6 +65,7 @@ int main() {
         std::cout << "Connecting to robot..." << std::endl;
         RTDEControlInterface rtde_c(ROBOT_IP);
         RTDEReceiveInterface rtde_r(ROBOT_IP);
+        safety::MotionGuard motion_guard(rtde_c);   // SAFETY: speedStop on any exit
         std::cout << "Connected!" << std::endl;
 
         // ---- Admittance parameters: choose K, wn, xi; M and D follow -------------
@@ -103,7 +106,7 @@ int main() {
         double alpha_forca = control_utils::lowpass_alpha(fc_forca, dt);
 
         std::vector<TelemetryData> telemetry_data;
-        telemetry_data.reserve(50000);
+        telemetry_data.reserve(300000);   // 10 min at 500 Hz; logging stops (control continues) when full
         auto system_start_time = std::chrono::steady_clock::now();
 
         std::cout << "Starting control loop (500 Hz). Press Ctrl+C to stop." << std::endl;
@@ -115,6 +118,7 @@ int main() {
 
         while (keep_running) {
             auto t_start = rtde_c.initPeriod();
+            if (!safety::robot_ready(rtde_c, rtde_r)) { keep_running = false; break; }   // SAFETY
 
             // 1. Sensors
             std::vector<double> F_ext = rtde_r.getActualTCPForce();
@@ -184,7 +188,7 @@ int main() {
 
             // 7. Log
             double elapsed_time = std::chrono::duration<double>(std::chrono::steady_clock::now() - system_start_time).count();
-            telemetry_data.push_back(TelemetryData{elapsed_time, F_ext, current_qd, current_tcp_pose, pose_ref});
+            if (telemetry_data.size() < telemetry_data.capacity()) telemetry_data.push_back(TelemetryData{elapsed_time, F_ext, current_qd, current_tcp_pose, pose_ref});
 
             rtde_c.waitPeriod(t_start);
         }
@@ -196,7 +200,7 @@ int main() {
 
         std::filesystem::path folder = std::filesystem::path(robot_config::kDataDir) / "demo";
         std::filesystem::create_directories(folder);
-        std::filesystem::path path = folder / "UR_Robot_Log.csv";
+        std::filesystem::path path = log_utils::unique_csv_path(folder, "UR_Robot_Log");
         std::ofstream file(path.string());
         file << "Time (s),Fx (N),Fy (N),Fz (N),Tx (Nm),Ty (Nm),Tz (Nm),Qd0,Qd1,Qd2,Qd3,Qd4,Qd5,"
              << "RefX,RefY,RefZ,RefRx,RefRy,RefRz,"
