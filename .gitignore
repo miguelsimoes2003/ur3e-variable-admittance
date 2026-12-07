@@ -1,0 +1,64 @@
+# ---- Build output (CMake / Visual Studio) ----
+build/
+out/
+cmake-build-*/
+CMakeUserPresets.json
+CMakeCache.txt
+CMakeFiles/
+*.sln
+*.slnx
+*.vcxproj
+*.vcxproj.filters
+*.vcxproj.user
+.vs/
+x64/
+Debug/
+Release/
+RelWithDebInfo/
+MinSizeRel/
+
+# ---- Compiled files ----
+*.exe
+*.obj
+*.o
+*.lib
+*.a
+*.dll
+*.so
+*.pdb
+*.ilk
+*.idb
+*.exp
+*.tlog
+*.log
+
+# ---- Editors / OS ----
+.vscode/
+*.code-workspace
+.idea/
+*.swp
+Thumbs.db
+desktop.ini
+.DS_Store
+
+# ---- MATLAB ----
+*.asv
+*.m~
+*.mex*
+slprj/
+matlab/figures/
+
+# ---- Python ----
+__pycache__/
+*.pyc
+
+# ---- Experiment data: only the samples are versioned ----
+data/raw/
+*.csv
+!data/sample/*.csv
+*.xlsx
+*.zip
+
+# ---- Local cleanup folders (never publish) ----
+_to_delete/
+_backup_*/

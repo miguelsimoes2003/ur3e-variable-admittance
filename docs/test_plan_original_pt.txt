@@ -1,0 +1,143 @@
+Testes a Realizar
+
+Realizar o teste de uma trajetoria (Pick and Place) com os melhores parametros e aplicar uma
+perturbação ao movimento para verificar a resposta do sistema.  
+
+Realizar  um teste para o mesmo K mostar o comportamento do Wn de forma a defenir os melhores
+de Wn para depois realizar o resto dos testes.
+
+Realizar estes testes tanto para NormalInercia como para HighInercia :  
+
+1º Teste Variação do K eixo Z
+
+{50.00 , 6.0, 1.0, 2, "NormalInercia"},
+{75.00 , 6.0, 1.0, 2, "NormalInercia"},
+{100.0 , 6.0, 1.0, 2, "NormalInercia"},
+{120.0 , 6.0, 1.0, 2, "NormalInercia"},
+{140.0 , 6.0, 1.0, 2, "NormalInercia"},
+{180.0 , 6.0, 1.0, 2, "NormalInercia"},
+{200.0 , 6.0, 1.0, 2, "NormalInercia"}, 
+{220.0 , 6.0, 1.0, 2, "NormalInercia"},
+{300.0 , 6.0, 1.0, 2, "NormalInercia"},
+{500.0 , 6.0, 1.0, 2, "NormalInercia"},
+{700.0 , 6.0, 1.0, 2, "NormalInercia"},
+{900.0 , 6.0, 1.0, 2, "NormalInercia"},
+{1000.0, 6.0, 1.0, 2, "NormalInercia"},
+{1500.0, 6.0, 1.0, 2, "NormalInercia"},
+{2000.0, 6.0, 1.0, 2, "NormalInercia"}
+
+Fazer o mesmo teste para coeficiente de amortecimento (Xi) de 0.8 e de 1.2 
+Fazer o mesmo teste mas com uma frequencia natural de 4 e 8 rad/s
+
+2º Teste Variação do K eixo X
+
+{50.00 , 6.0, 1.0, 0, "NormalInercia"},
+{75.00 , 6.0, 1.0, 0, "NormalInercia"},
+{100.0 , 6.0, 1.0, 0, "NormalInercia"},
+{120.0 , 6.0, 1.0, 0, "NormalInercia"},
+{140.0 , 6.0, 1.0, 0, "NormalInercia"},
+{180.0 , 6.0, 1.0, 0, "NormalInercia"},
+{200.0 , 6.0, 1.0, 0, "NormalInercia"}, 
+{220.0 , 6.0, 1.0, 0, "NormalInercia"},
+{300.0 , 6.0, 1.0, 0, "NormalInercia"},
+{500.0 , 6.0, 1.0, 0, "NormalInercia"},
+{700.0 , 6.0, 1.0, 0, "NormalInercia"},
+{900.0 , 6.0, 1.0, 0, "NormalInercia"},
+{1000.0, 6.0, 1.0, 0, "NormalInercia"},
+{1500.0, 6.0, 1.0, 0, "NormalInercia"},
+{2000.0, 6.0, 1.0, 0, "NormalInercia"}
+
+Fazer o mesmo teste para coeficiente de amortecimento (Xi) de 0.8 e de 1.2 
+Fazer o mesmo teste mas com uma frequencia natural de 4 e 8 rad/s
+
+3º Teste Variação do K eixo Y
+
+{50.00 , 6.0, 1.0, 1, "NormalInercia"},
+{75.00 , 6.0, 1.0, 1, "NormalInercia"},
+{100.0 , 6.0, 1.0, 1, "NormalInercia"},
+{120.0 , 6.0, 1.0, 1, "NormalInercia"},
+{140.0 , 6.0, 1.0, 1, "NormalInercia"},
+{180.0 , 6.0, 1.0, 1, "NormalInercia"},
+{200.0 , 6.0, 1.0, 1, "NormalInercia"}, 
+{220.0 , 6.0, 1.0, 1, "NormalInercia"},
+{300.0 , 6.0, 1.0, 1, "NormalInercia"},
+{500.0 , 6.0, 1.0, 1, "NormalInercia"},
+{700.0 , 6.0, 1.0, 1, "NormalInercia"},
+{900.0 , 6.0, 1.0, 1, "NormalInercia"},
+{1000.0, 6.0, 1.0, 1, "NormalInercia"},
+{1500.0, 6.0, 1.0, 1, "NormalInercia"},
+{2000.0, 6.0, 1.0, 1, "NormalInercia"}
+
+Fazer o mesmo teste para coeficiente de amortecimento (Xi) de 0.8 e de 1.2 
+Fazer o mesmo teste mas com uma frequencia natural de 4 e 8 rad/s
+
+4º Teste Variação do K eixo RZ
+
+{0.50 , 6.0, 1.0, 5, "NormalInercia"},
+{1.00 , 6.0, 1.0, 5, "NormalInercia"},
+{1.5 , 6.0, 1.0, 5, "NormalInercia"},
+{2.0 , 6.0, 1.0, 5, "NormalInercia"},
+{2.5 , 6.0, 1.0, 5, "NormalInercia"},
+{3.0 , 6.0, 1.0, 5, "NormalInercia"},
+{3.5 , 6.0, 1.0, 5, "NormalInercia"}, 
+{4.0 , 6.0, 1.0, 5, "NormalInercia"},
+{5.0 , 6.0, 1.0, 5, "NormalInercia"},
+{6.0 , 6.0, 1.0, 5, "NormalInercia"},
+{7.0 , 6.0, 1.0, 5, "NormalInercia"},
+{8.0 , 6.0, 1.0, 5, "NormalInercia"},
+{9.0, 6.0, 1.0, 5, "NormalInercia"},
+{10.0, 6.0, 1.0, 5, "NormalInercia"},
+{15.0, 6.0, 1.0, 5, "NormalInercia"}
+
+Fazer o mesmo teste para coeficiente de amortecimento (Xi) de 0.8 e de 1.2 
+Fazer o mesmo teste mas com uma frequencia natural de 4 e 8 rad/s
+
+5º Teste Variação do K eixo RX
+
+{0.50 , 6.0, 1.0, 3, "NormalInercia"},
+{1.00 , 6.0, 1.0, 3, "NormalInercia"},
+{1.5 , 6.0, 1.0, 3, "NormalInercia"},
+{2.0 , 6.0, 1.0, 3, "NormalInercia"},
+{2.5 , 6.0, 1.0, 3, "NormalInercia"},
+{3.0 , 6.0, 1.0, 3, "NormalInercia"},
+{3.5 , 6.0, 1.0, 3, "NormalInercia"}, 
+{4.0 , 6.0, 1.0, 3, "NormalInercia"},
+{5.0 , 6.0, 1.0, 3, "NormalInercia"},
+{6.0 , 6.0, 1.0, 3, "NormalInercia"},
+{7.0 , 6.0, 1.0, 3, "NormalInercia"},
+{8.0 , 6.0, 1.0, 3, "NormalInercia"},
+{9.0, 6.0, 1.0, 3, "NormalInercia"},
+{10.0, 6.0, 1.0, 3, "NormalInercia"},
+{15.0, 6.0, 1.0, 3, "NormalInercia"}
+
+Fazer o mesmo teste para coeficiente de amortecimento (Xi) de 0.8 e de 1.2 
+Fazer o mesmo teste mas com uma frequencia natural de 4 e 8 rad/s
+
+6º Teste Variação do K eixo RY
+
+{0.50 , 6.0, 1.0, 4, "NormalInercia"},
+{1.00 , 6.0, 1.0, 4, "NormalInercia"},
+{1.5 , 6.0, 1.0, 4, "NormalInercia"},
+{2.0 , 6.0, 1.0, 4, "NormalInercia"},
+{2.5 , 6.0, 1.0, 4, "NormalInercia"},
+{3.0 , 6.0, 1.0, 4, "NormalInercia"},
+{3.5 , 6.0, 1.0, 4, "NormalInercia"}, 
+{4.0 , 6.0, 1.0, 4, "NormalInercia"},
+{5.0 , 6.0, 1.0, 4, "NormalInercia"},
+{6.0 , 6.0, 1.0, 4, "NormalInercia"},
+{7.0 , 6.0, 1.0, 4, "NormalInercia"},
+{8.0 , 6.0, 1.0, 4, "NormalInercia"},
+{9.0, 6.0, 1.0, 4, "NormalInercia"},
+{10.0, 6.0, 1.0, 4, "NormalInercia"},
+{15.0, 6.0, 1.0, 4, "NormalInercia"}
+
+Fazer o mesmo teste para coeficiente de amortecimento (Xi) de 0.8 e de 1.2 
+Fazer o mesmo teste mas com uma frequencia natural de 4 e 8 rad/s
+
+-----------------------------------------------------------------------------------
+
+Com os dados obtidos colocar no matkabo no tfest para fazer a identicação dos parametros reais do
+sistema e depois fazer uma comparação com os parametros que foram aplicados no teste e ver os 
+desvios que existem entre os parametros aplicados e os parametros reais do sistema para saber quais
+são os melhores parametros a aplicar no sistema para ter uma resposta mais rapida e precisa do
+sistema.
