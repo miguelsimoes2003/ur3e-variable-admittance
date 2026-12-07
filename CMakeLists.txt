@@ -45,7 +45,7 @@ find_package(ur_rtde QUIET)
 if(WIN32)
   add_compile_definitions(_WIN32_WINNT=0x0601)   # Windows 7+ API level for Boost.Asio (ur_rtde)
 endif()
-add_compile_definitions(_USE_MATH_DEFINES)        # M_PI on MSVC
+# M_PI: every source that uses it starts with #define _USE_MATH_DEFINES
 
 # Experiment logs always go to <repo>/data/raw, wherever the .exe is started.
 set(UR_ADM_DATA_DIR "${PROJECT_SOURCE_DIR}/data/raw")
