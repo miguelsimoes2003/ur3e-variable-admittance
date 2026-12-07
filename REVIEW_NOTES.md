@@ -21,7 +21,7 @@ Severity: **[S]** safety · **[B]** bug · **[Q]** question / design choice · *
 | 10 | [B] CSV files overwritten | **FIXED** |
 | 11 | [Q] Tool offset vs. pendant TCP | **CLARIFIED** |
 | 12 | [Q] First-order 12 Hz filter on a 12 Hz resonance | **KEPT** (future work) |
-| 13 | [Q] Variable damping gives D = 0 when K = 0 | **OPEN** |
+| 13 | [Q] Variable damping gives D = 0 when K = 0 | **FUTURE WORK** (README) |
 | 14 | [Q] Thesis data recorded with older code states | **OPEN** (documented) |
 | 15 | [Q] Rounded filter coefficients in two programs | **KEPT** |
 | 16–20 | [M] Minor items | see below |
@@ -159,7 +159,7 @@ kept to reproduce the thesis runs.
 
 ## Still open
 
-### 13. [Q] Variable damping gives D = 0 on axes with K = 0
+### 13. [Q] Variable damping gives D = 0 on axes with K = 0 (FUTURE WORK)
 `src/common/admittance_controller.cpp`, `update_variable_damping`:
 D_crit = 2·√(K·M) is 0 when K = 0, so the axis has no damping at all. No
 thesis trial used K = 0. If free-space (pure mass-damper) axes are planned,

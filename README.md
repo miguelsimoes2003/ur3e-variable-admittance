@@ -295,8 +295,12 @@ up to 0.1, which bounds the joint velocities near singularities.
 - **Mounting resonance at ~12 Hz:** the measured speed is filtered with a
   first-order 12 Hz low-pass. A stiffer mounting would remove the 12 Hz peak,
   and the filter could then be raised to a higher order (or the cut-off moved).
-- ur_rtde watchdog not enabled (`REVIEW_NOTES.md` #2); variable damping is
-  undefined for axes with K = 0 (#13).
+- **Variable damping with K = 0:** the law uses D_crit = 2√(K·M), so an axis
+  configured as a pure mass-damper (K = 0, free hand guiding) would get D = 0
+  (no damping at all). Future work: define D_crit from a reference stiffness or
+  from M and a target ωn, or impose a minimum damping (`REVIEW_NOTES.md` #13).
+  No thesis trial used K = 0.
+- ur_rtde watchdog not enabled (`REVIEW_NOTES.md` #2).
 - The DLS damping and the variable-damping parameters were tuned on one robot
   pose set; other workspaces may need retuning.
 
