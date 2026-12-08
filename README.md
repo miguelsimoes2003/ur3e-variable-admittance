@@ -52,7 +52,7 @@ operator pushes it.
 
 | Tool | Version used | Notes |
 |---|---|---|
-| ur_rtde (SDU Robotics) | latest release available in June 2026, built from source | provides `ur_rtde::rtde` |
+| ur_rtde (SDU Robotics) | latest release available in April 2026, built from source | provides `ur_rtde::rtde` |
 | Eigen | 3.4 | header-only; `Eigen::Vector<double, 6>` needs ≥ 3.4 |
 | Boost | 1.84.0 (MSVC 14.3 binaries) | needed by the ur_rtde headers |
 | Compiler | MSVC 19.50 (Visual Studio 2026, x64) | any C++17 compiler should work |
